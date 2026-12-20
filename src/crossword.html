@@ -1,0 +1,682 @@
+<!doctype html>
+<!-- FROM CHATGPT -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Crossword Builder</title>
+    <style>
+      :root {
+        --bg: #10131d;
+        --panel: #1b2231;
+        --cell: #e8edf7;
+        --ink: #20283a;
+        --accent: #a78bfa;
+        --muted: #9ba6bb;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 25px;
+        background: var(--bg);
+        color: #f4f5fc;
+        font-family: system-ui, sans-serif;
+      }
+      main {
+        max-width: 1100px;
+        margin: auto;
+      }
+      header {
+        margin-bottom: 25px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 30px;
+        letter-spacing: 2px;
+      }
+      p {
+        color: var(--muted);
+      }
+      .layout {
+        display: grid;
+        grid-template-columns: minmax(300px, 1.2fr) minmax(260px, 0.8fr);
+        gap: 20px;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid #343d52;
+        border-radius: 15px;
+        padding: 18px;
+        min-width: 0;
+      }
+      .toolbar {
+        display: flex;
+        gap: 9px;
+        flex-wrap: wrap;
+        align-items: center;
+        margin-bottom: 16px;
+      }
+      button,
+      select {
+        padding: 9px 13px;
+        border: 1px solid #46516b;
+        border-radius: 7px;
+        background: #293247;
+        color: white;
+        cursor: pointer;
+        font-weight: 600;
+      }
+      button.primary {
+        background: var(--accent);
+        color: #171323;
+        border: 0;
+      }
+      button.active {
+        background: #7859b6;
+      }
+      button:hover {
+        filter: brightness(1.15);
+      }
+
+      .grid {
+        display: grid;
+        gap: 3px;
+        width: 100%;
+        max-width: 650px;
+        aspect-ratio: 1;
+        margin: auto;
+        grid-template-columns: repeat(var(--grid-size), minmax(0, 1fr));
+        grid-template-rows: repeat(var(--grid-size), minmax(0, 1fr));
+      }
+
+      .cell {
+        width: 100%;
+        height: 100%;
+        min-width: 0;
+        min-height: 0;
+        position: relative;
+        background: var(--cell);
+        color: var(--ink);
+        border: 2px solid transparent;
+        border-radius: 3px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        font-size: clamp(9px, 2vw, 22px);
+        font-weight: 850;
+        text-transform: uppercase;
+        cursor: pointer;
+        overflow: hidden;
+      }
+
+      .cell.black {
+        background: #090c13;
+      }
+
+      .cell.selected {
+        border-color: #a78bfa;
+        background: #d9c9ff;
+      }
+
+      .cell .number {
+        position: absolute;
+        top: 1px;
+        left: 2px;
+        font-size: clamp(6px, 0.8vw, 9px);
+        line-height: 1;
+        color: #59627a;
+        font-weight: 600;
+        pointer-events: none;
+      }
+
+      h2 {
+        font-size: 16px;
+        margin: 0 0 14px;
+      }
+      .entry {
+        padding: 12px;
+        background: #252e40;
+        border: 1px solid #39445b;
+        border-radius: 9px;
+        margin-bottom: 9px;
+      }
+      .entry-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 7px;
+      }
+      .word {
+        font-weight: 850;
+        letter-spacing: 2px;
+        color: #d7c5ff;
+      }
+      .direction {
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .entry input {
+        width: 100%;
+        padding: 9px;
+        border-radius: 6px;
+        border: 1px solid #4a5570;
+        background: #141b29;
+        color: white;
+        outline: none;
+      }
+      .entry input:focus {
+        border-color: var(--accent);
+      }
+      .entry.complete {
+        border-color: #9874df;
+      }
+      .empty {
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.6;
+      }
+      .status {
+        margin-top: 15px;
+        color: var(--muted);
+        font-size: 12px;
+        text-align: center;
+      }
+      .help {
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.6;
+        margin-top: 12px;
+      }
+      .export {
+        width: 100%;
+        margin-top: 14px;
+        padding: 13px;
+      }
+      #output {
+        width: 100%;
+        height: 180px;
+        resize: vertical;
+        margin-top: 12px;
+        background: #0e1420;
+        border: 1px solid #39445b;
+        border-radius: 8px;
+        padding: 12px;
+        color: #b8e6cb;
+        font: 12px monospace;
+      }
+      @media (max-width: 700px) {
+        body {
+          padding: 12px;
+        }
+        .layout {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>✦ CROSSWORD BUILDER</h1>
+        <p>Design a grid, build your words, and write your clues.</p>
+      </header>
+
+      <div class="layout">
+        <section class="panel">
+          <div class="toolbar">
+            <label
+              >Grid size
+              <select id="size">
+                <option>5</option>
+                <option>7</option>
+                <option selected>9</option>
+                <option>10</option>
+                <option>11</option>
+                <option>12</option>
+                <option>13</option>
+                <option>15</option>
+                <option>17</option>
+                <option>19</option>
+                <option>21</option>
+                <option>25</option>
+              </select>
+            </label>
+            <button id="blackBtn">■ Black square</button>
+            <button id="clearBtn">Clear grid</button>
+          </div>
+
+          <div id="grid" class="grid"></div>
+
+          <div class="toolbar" style="margin-top: 15px">
+            <button id="acrossBtn" class="active">Across</button>
+            <button id="downBtn">Down</button>
+            <button id="eraseBtn">Erase</button>
+          </div>
+
+          <div class="help">
+            Click a cell to select it. Type letters to fill the grid. Use arrow
+            keys to navigate. Select Black square to toggle cells into black
+            squares. Switch Across/Down to change typing direction.
+          </div>
+          <div class="status" id="status"></div>
+        </section>
+
+        <section class="panel">
+          <h2>✎ Crossword clues</h2>
+          <div class="help" style="margin-bottom: 14px">
+            Every completed across or down entry will appear here. Add a clue
+            for each answer.
+          </div>
+          <div id="clues">
+            <div class="empty">
+              Start entering words in the grid to generate your clues.
+            </div>
+          </div>
+          <button class="primary export" id="exportBtn">
+            Export crossword JSON ↓
+          </button>
+          <button class="export" id="copyBtn">Copy JSON</button>
+          <textarea
+            id="output"
+            readonly
+            placeholder="Your exported JSON will appear here..."
+          ></textarea>
+        </section>
+      </div>
+    </main>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+
+      let size = 9;
+      let grid = [];
+      let selected = [0, 0];
+      let direction = "across";
+      let blackMode = false;
+      let eraseMode = false;
+
+      // Clues are keyed by answer.
+      // Position is also retained internally for editing.
+      let clueMap = {};
+      let slots = [];
+
+      function blankGrid(n) {
+        return Array.from({ length: n }, () => Array(n).fill(""));
+      }
+
+      function init(n) {
+        size = n;
+        grid = blankGrid(n);
+        selected = [0, 0];
+        clueMap = {};
+        slots = [];
+        render();
+        updateClues();
+      }
+
+      function key(r, c) {
+        return `${r},${c}`;
+      }
+
+      function inBounds(r, c) {
+        return r >= 0 && c >= 0 && r < size && c < size;
+      }
+
+      function move(r, c) {
+        if (inBounds(r, c)) {
+          selected = [r, c];
+          render();
+        }
+      }
+
+      // Write a letter and advance in the active direction.
+      function writeLetter(letter) {
+        const [r, c] = selected;
+
+        if (grid[r][c] === "#") return;
+
+        grid[r][c] = letter.toUpperCase();
+
+        const nr = r + (direction === "down" ? 1 : 0);
+        const nc = c + (direction === "across" ? 1 : 0);
+
+        refresh();
+
+        if (inBounds(nr, nc) && grid[nr][nc] !== "#") {
+          selected = [nr, nc];
+          render();
+        }
+      }
+
+      function toggleBlack() {
+        const [r, c] = selected;
+        grid[r][c] = grid[r][c] === "#" ? "" : "#";
+        refresh();
+      }
+
+      function erase() {
+        const [r, c] = selected;
+        grid[r][c] = "";
+        refresh();
+      }
+
+      // Detect completed contiguous word slots.
+      function findSlots() {
+        const result = [];
+
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            if (!grid[r][c] || grid[r][c] === "#") continue;
+
+            // Across start
+            if (c === 0 || !grid[r][c - 1] || grid[r][c - 1] === "#") {
+              let cells = [],
+                word = "";
+              for (
+                let x = c;
+                x < size && grid[r][x] && grid[r][x] !== "#";
+                x++
+              ) {
+                cells.push([r, x]);
+                word += grid[r][x];
+              }
+              if (word.length >= 2)
+                result.push({ word, cells, direction: "across", r, c });
+            }
+
+            // Down start
+            if (r === 0 || !grid[r - 1][c] || grid[r - 1][c] === "#") {
+              let cells = [],
+                word = "";
+              for (
+                let y = r;
+                y < size && grid[y][c] && grid[y][c] !== "#";
+                y++
+              ) {
+                cells.push([y, c]);
+                word += grid[y][c];
+              }
+              if (word.length >= 2)
+                result.push({ word, cells, direction: "down", r, c });
+            }
+          }
+        }
+        return result;
+      }
+
+      // Keep clues attached to the same positioned entry
+      // when its letters change.
+      function refresh() {
+        const previous = slots;
+        const next = findSlots();
+
+        for (const s of next) {
+          const old = previous.find(
+            (p) => p.r === s.r && p.c === s.c && p.direction === s.direction,
+          );
+
+          if (old && old.word !== s.word) {
+            const oldKey = old.word + "|" + old.direction;
+            if (clueMap[oldKey] !== undefined) delete clueMap[oldKey];
+          }
+        }
+
+        slots = next;
+        render();
+        updateClues();
+      }
+
+      function render() {
+        const el = $("grid");
+        el.innerHTML = "";
+        el.style.gridTemplateColumns = `repeat(${size},1fr)`;
+        el.style.setProperty("--grid-size", size);
+
+        // Generate numbering for crossword starts.
+        const starts = new Map();
+        let number = 1;
+
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            if (!grid[r][c] || grid[r][c] === "#") continue;
+
+            const across = c === 0 || !grid[r][c - 1] || grid[r][c - 1] === "#";
+            const down = r === 0 || !grid[r - 1][c] || grid[r - 1][c] === "#";
+
+            if (across || down) starts.set(key(r, c), number++);
+          }
+        }
+
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            const cell = document.createElement("div");
+            const isBlack = grid[r][c] === "#";
+
+            cell.className = "cell";
+            if (isBlack) cell.classList.add("black");
+            if (r === selected[0] && c === selected[1])
+              cell.classList.add("selected");
+
+            if (starts.has(key(r, c)) && !isBlack) {
+              const num = document.createElement("span");
+              num.className = "number";
+              num.textContent = starts.get(key(r, c));
+              cell.appendChild(num);
+            }
+
+            if (!isBlack && grid[r][c]) {
+              const letter = document.createElement("span");
+              letter.textContent = grid[r][c];
+              cell.appendChild(letter);
+            }
+
+            cell.addEventListener("click", () => {
+              selected = [r, c];
+              if (blackMode) toggleBlack();
+              else if (eraseMode) erase();
+              else render();
+            });
+
+            el.appendChild(cell);
+          }
+        }
+
+        $("status").textContent =
+          `${size} × ${size} grid · ${slots.length} word entries`;
+      }
+
+      function updateClues() {
+        const container = $("clues");
+        container.innerHTML = "";
+
+        if (!slots.length) {
+          container.innerHTML =
+            '<div class="empty">Start entering words in the grid to generate your clues.</div>';
+          return;
+        }
+
+        // Display all entries, grouped by orientation.
+        const sorted = [
+          ...slots.filter((s) => s.direction === "across"),
+          ...slots.filter((s) => s.direction === "down"),
+        ];
+
+        sorted.forEach((s) => {
+          const id = s.word + "|" + s.direction;
+          const box = document.createElement("div");
+          box.className = "entry";
+
+          const head = document.createElement("div");
+          head.className = "entry-head";
+
+          const word = document.createElement("span");
+          word.className = "word";
+          word.textContent = s.word;
+
+          const dir = document.createElement("span");
+          dir.className = "direction";
+          dir.textContent =
+            s.direction.toUpperCase() + " · " + s.word.length + " LETTERS";
+
+          head.append(word, dir);
+
+          const input = document.createElement("input");
+          input.placeholder = "Write a clue for this answer...";
+          input.value = clueMap[id] || "";
+          input.addEventListener("input", () => {
+            clueMap[id] = input.value;
+            box.classList.toggle("complete", !!input.value.trim());
+          });
+
+          if (clueMap[id]?.trim()) box.classList.add("complete");
+
+          box.append(head, input);
+          container.append(box);
+        });
+      }
+
+      function exportPuzzle() {
+        const answerMap = {};
+
+        for (const s of slots) {
+          const id = s.word + "|" + s.direction;
+          answerMap[s.word] = clueMap[id] || "";
+        }
+
+        const output = {
+          grid: {
+            size,
+            cells: grid.map((row) =>
+              row.map((cell) => (cell === "#" ? "" : cell)),
+            ),
+          },
+          clues: answerMap,
+        };
+
+        $("output").value = JSON.stringify(output, null, 2);
+        return output;
+      }
+
+      // Keyboard controls.
+
+      document.addEventListener("keydown", (e) => {
+        if (
+          e.target.tagName === "INPUT" ||
+          e.target.tagName === "TEXTAREA" ||
+          e.target.tagName === "SELECT"
+        )
+          return;
+
+        const [r, c] = selected;
+
+        // Arrow keys also determine the active axis.
+        if (e.key === "ArrowRight") {
+          direction = "across";
+          move(r, c + 1);
+          e.preventDefault();
+        } else if (e.key === "ArrowLeft") {
+          direction = "across";
+          move(r, c - 1);
+          e.preventDefault();
+        } else if (e.key === "ArrowDown") {
+          direction = "down";
+          move(r + 1, c);
+          e.preventDefault();
+        } else if (e.key === "ArrowUp") {
+          direction = "down";
+          move(r - 1, c);
+          e.preventDefault();
+        }
+
+        // Backspace erases and moves backwards.
+        else if (e.key === "Backspace") {
+          e.preventDefault();
+
+          grid[r][c] = "";
+
+          const nr = r - (direction === "down" ? 1 : 0);
+          const nc = c - (direction === "across" ? 1 : 0);
+
+          if (inBounds(nr, nc) && grid[nr][nc] !== "#") {
+            selected = [nr, nc];
+          }
+
+          refresh();
+        }
+
+        // Delete erases without moving.
+        else if (e.key === "Delete") {
+          e.preventDefault();
+          erase();
+        } else if (/^[a-zA-Z]$/.test(e.key)) {
+          writeLetter(e.key);
+          e.preventDefault();
+        }
+
+        updateButtons();
+      });
+
+      function updateButtons() {
+        $("acrossBtn").classList.toggle("active", direction === "across");
+        $("downBtn").classList.toggle("active", direction === "down");
+        $("blackBtn").classList.toggle("active", blackMode);
+        $("eraseBtn").classList.toggle("active", eraseMode);
+      }
+
+      $("size").addEventListener("change", (e) => {
+        if (
+          confirm(
+            "Changing grid size will clear the current crossword. Continue?",
+          )
+        )
+          init(Number(e.target.value));
+        else e.target.value = size;
+      });
+
+      $("blackBtn").onclick = () => {
+        blackMode = !blackMode;
+        eraseMode = false;
+        updateButtons();
+      };
+
+      $("eraseBtn").onclick = () => {
+        eraseMode = !eraseMode;
+        blackMode = false;
+        updateButtons();
+      };
+
+      $("acrossBtn").onclick = () => {
+        direction = "across";
+        updateButtons();
+      };
+
+      $("downBtn").onclick = () => {
+        direction = "down";
+        updateButtons();
+      };
+
+      $("clearBtn").onclick = () => {
+        if (confirm("Clear the entire grid and all clues?")) init(size);
+      };
+
+      $("exportBtn").onclick = exportPuzzle;
+
+      $("copyBtn").onclick = async () => {
+        exportPuzzle();
+        try {
+          await navigator.clipboard.writeText($("output").value);
+          $("copyBtn").textContent = "Copied!";
+          setTimeout(() => ($("copyBtn").textContent = "Copy JSON"), 1500);
+        } catch {
+          $("output").select();
+          alert("Select and copy the JSON manually.");
+        }
+      };
+
+      init(9);
+    </script>
+  </body>
+</html>
