@@ -24,6 +24,36 @@
 //   ]
 // };
 
+// SOME GLOBALS
+
+const PLAYER_STATS = {
+    attempts: 0,
+    correct: 0,
+    firestarter_time: Infinity,
+    end_time: Infinity,
+}
+
+let currentTime = 0; // seconds
+let lastTimestamp = false;
+let isTimerRunning = true;
+
+function timerLoop(timestamp) {
+    if (!lastTimestamp) lastTimestamp = timestamp;
+    
+    // get time diff
+    const deltaTime = (timestamp - lastTimestamp) / 1000;
+    lastTimestamp = timestamp;
+    
+    if (isTimerRunning) {
+        currentTime += deltaTime;
+
+        new Date(Math.ceil(currentTime) * 1000).toISOString().slice(11, 19);
+        document.getElementById('timer').textContent = new Date(Math.ceil(currentTime) * 1000).toISOString().slice(11, 19);
+    }
+
+    requestAnimationFrame(timerLoop);
+}
+
 async function loadData() {
     try {
         // Use a relative path (no leading slash) so it works with your repo subpath
@@ -38,6 +68,18 @@ async function loadData() {
         console.error('Failed to load JSON:', error);
         return {};
     }
+}
+
+// --------------------------------------------------
+// Fisher-Yates Shuffle
+// --------------------------------------------------
+
+function shuffle(array) {
+    for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+    }
+    return array;
 }
 
 // --------------------------------------------------
@@ -137,7 +179,7 @@ function renderClues(puzzle, entries, target) {
         form.className = "entry";
 
         const input = document.createElement("input");
-        input.placeholder = "Your answer";
+        input.placeholder = entry.solved ? entry.answer : "Your answer";
         input.autocomplete = "off";
         input.disabled = entry.solved;
         input.maxLength = entry.word.length;
@@ -185,7 +227,7 @@ function renderClues(puzzle, entries, target) {
                 return;
             }
 
-            const distance = getDistance(entry, target);
+            const distance = getDistance2(entry, target);
             const heatResult = getHeat(distance);
             entry.heatKind = heatResult[2];
 
@@ -225,22 +267,25 @@ function getDistance(a, b) {
 }
 
 // --------------------------------------------------
-// MINIMUM MANHATTAN DISTANCE
+// AUGMENTED MANHATTAN DISTANCE
 // Between each letter in the hidden word and any
 // letter in the guessed word.
+// a: entry
+// b: target
 // --------------------------------------------------
 
 function getDistance2(a, b) {
-    let min = Infinity;
-
-    for (const [r1, c1] of a.cells) {
-        for (const [r2, c2] of b.cells) {
+    let distance = 0;
+    for (const [r1, c1] of b.cells) {
+        let min = Infinity;
+        for (const [r2, c2] of a.cells) {
             const d = Math.abs(r1 - r2) + Math.abs(c1 - c2);
             min = Math.min(min, d);
         }
+        distance += min;
     }
 
-    return min;
+    return distance / b['answer'].length;
 }
 
 // --------------------------------------------------
@@ -249,16 +294,16 @@ function getDistance2(a, b) {
 
 function getHeat(d) {
     if (d <= 1)
-        return ["BURNING!", "Your word is touching the target!", "hot"];
+        return ["BURNING!", "Your word is touching the target!", "burn"];
 
     if (d <= 2)
-        return ["VERY HOT", "You're extremely close!", "hot"];
+        return ["HOT", "You're extremely close!", "hot"];
 
-    if (d <= 3)
-        return ["HOT", "You're getting closer.", "hot"];
+    if (d <= 4)
+        return ["HEATING UP", "You're getting closer.", "warm"];
 
-    if (d <= 5)
-        return ["WARM", "You're in the right neighborhood.", "warm"];
+    if (d <= 6)
+        return ["ROOM TEMP", "You're in the right neighborhood.", "cool"];
 
     if (d <= 8)
         return ["COOL", "There is still some distance.", "cool"];
@@ -286,7 +331,7 @@ async function main() {
     const puzzle = await loadData();
     const slots = extractSlots(puzzle.grid);
     // Match clue answers to their grid locations.
-    const entries = puzzle.clues.map(clue => {
+    const entries = shuffle(puzzle.clues.map(clue => {
         const answer = clue.answer.toUpperCase();
         const matches = slots.filter(s => s.word === answer);
 
@@ -296,15 +341,22 @@ async function main() {
             );
 
         return { ...clue, ...matches[0], solved: false };
-    });
+    }));
 
     // Select a random hidden word.
     const target = entries[
         Math.floor(Math.random() * entries.length)
     ];
 
+    // Distance Debug
+    console.log(target['answer']);
+    for(const e of entries){
+        console.log(e['answer'], getDistance2(e, target));
+    }
+
     renderGrid(puzzle);
     renderClues(puzzle, entries, target);
+    requestAnimationFrame(timerLoop);
 }
 
 main();

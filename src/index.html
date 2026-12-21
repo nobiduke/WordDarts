@@ -195,9 +195,14 @@
         background: #302746;
       }
 
-      .clue.solved.hot {
+      .clue.solved.burn {
         border-color: #fb7185;
         background: #482633;
+      }
+
+      .clue.solved.hot {
+        border-color: #ff864f;
+        background: #52312b;
       }
 
       .clue.solved.warm {
@@ -320,7 +325,7 @@
 
       <div class="layout">
         <section class="panel">
-          <h2>The crossword</h2>
+          <h2>The crossword | Time: <span id="timer">0</span></h2>
           <div class="grid" id="grid"></div>
 
           <div class="progress">
