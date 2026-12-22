@@ -4,14 +4,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Word Fire</title>
+    <title>Word Darts</title>
     <link rel="stylesheet" href="styles.css">
   </head>
 
   <body>
     <main>
+      <div id="share-holder" class="share-holder"><canvas height="500px" width="500px" id="canvas"></canvas><pre id="share-stats" style="font-size: x-large;"></pre></div>
       <header>
-        <h1>Word Fire</h1>
+        <h1>Word Darts</h1>
         <div class="subtitle">Solve the crossword. Find the hidden word.</div>
       </header>
 
@@ -37,7 +38,7 @@
         </section>
 
         <section class="panel">
-          <h2>Crossword clues</h2>
+          <h2 id="clue-header">Crossword clues</h2>
           <div class="clues" id="clues"></div>
         </section>
       </div>

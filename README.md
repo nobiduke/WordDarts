@@ -1,2 +1,2 @@
-# WordFire
-Crossword with a hidden fire-starter word
+# WordDarts
+Crossword with a hidden bullseye word

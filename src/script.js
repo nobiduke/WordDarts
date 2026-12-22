@@ -1,6 +1,6 @@
 // --------------------------------------------------
 // PUZZLE DATA
-// Supply a completed 9x9 grid.
+// Supply a completed NxN grid.
 // Empty strings represent black squares.
 // --------------------------------------------------
 
@@ -29,8 +29,9 @@
 const PLAYER_STATS = {
     attempts: 0,
     correct: 0,
-    firestarter_time: Infinity,
+    bullseye_time: Infinity,
     end_time: Infinity,
+    guesses: [],
 }
 
 let currentTime = 0; // seconds
@@ -39,11 +40,11 @@ let isTimerRunning = true;
 
 function timerLoop(timestamp) {
     if (!lastTimestamp) lastTimestamp = timestamp;
-    
+
     // get time diff
     const deltaTime = (timestamp - lastTimestamp) / 1000;
     lastTimestamp = timestamp;
-    
+
     if (isTimerRunning) {
         currentTime += deltaTime;
 
@@ -57,7 +58,7 @@ function timerLoop(timestamp) {
 async function loadData() {
     try {
         // Use a relative path (no leading slash) so it works with your repo subpath
-        const response = await fetch('../data/grid1.json');
+        const response = await fetch('./data/grid1.json');
         if (!response.ok) {
             throw new Error(`HTTP error! Status: ${response.status}`);
         }
@@ -83,20 +84,119 @@ function shuffle(array) {
 }
 
 // --------------------------------------------------
+// BULLS EYE PLOT
+// --------------------------------------------------
+
+const heatToColor = {
+    'burn': '#fb7185', // burn
+    'hot': '#ff864f', // hot
+    'warm': '#fbbf24', // warm
+    'room': '#6360fa', // room
+    'cool': '#60a5fa', // cool
+    'found': '#86efac'  // found
+};
+
+const colorToEmoji = {
+    '#fb7185': '🔴',
+    '#ff864f': '🟠',
+    '#fbbf24': '🟡',
+    '#6360fa': '🟣',
+    '#60a5fa': '🔵',
+    '#86efac': '🟢'
+};
+
+function drawBullseye(ctx, colors, borderWidth = 3) {
+    const width = ctx.canvas.width;
+    const height = ctx.canvas.height;
+    const centerX = width / 2;
+    const centerY = height / 2;
+    const maxRadius = Math.min(width, height) * 0.45;
+    const n = colors.length;
+
+    if (n === 0) return;
+
+    ctx.clearRect(0, 0, width, height);
+    const ringThickness = maxRadius / n;
+
+    // Draw from outside in so inner rings overlap outer ones cleanly
+    for (let i = n - 1; i >= 0; i--) {
+        const currentRadius = ringThickness * (i + 1);
+
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, currentRadius, 0, Math.PI * 2);
+
+        // Fill section color
+        ctx.fillStyle = colors[i];
+        ctx.fill();
+
+        // Separate sections with black lines
+        ctx.lineWidth = borderWidth;
+        ctx.strokeStyle = '#000000';
+        ctx.stroke();
+    }
+}
+
+function generateRadialEmojiGrid(colors, blankEmoji = '⬛') {
+    const n = colors.length;
+    if (n === 0) return '';
+
+    // Grid dimensions: (2*N - 1) x (2*N - 1) keeps a single exact center tile
+    const size = n * 2 - 1;
+    const center = n - 1;
+    const rows = [];
+
+    for (let y = 0; y < size; y++) {
+        let row = '';
+        for (let x = 0; x < size; x++) {
+            // Euclidean distance from the center tile
+            const dist = Math.hypot(x - center, y - center);
+
+            // Round distance to snap cleanly to the nearest concentric ring index
+            const ringIndex = Math.round(dist);
+
+            if (ringIndex < n) {
+                const hex = colors[ringIndex].toLowerCase();
+                row += colorToEmoji[hex] || '⚪';
+            } else {
+                row += blankEmoji;
+            }
+        }
+        rows.push(row);
+    }
+
+    return rows.join('\n');
+}
+
+async function shareResult(colors, extraStr = '') {
+    let text = generateRadialEmojiGrid(colors);
+    if (extraStr != '')
+        text += `\n${extraStr}`;
+
+    if (navigator.share) {
+        // Opens native mobile share sheet (Messages, WhatsApp, etc.)
+        await navigator.share({ text });
+    } else {
+        // Desktop fallback: copy to clipboard
+        await navigator.clipboard.writeText(text);
+    }
+}
+
+// --------------------------------------------------
 // FIND WORDS AUTOMATICALLY
 // --------------------------------------------------
 
 function extractSlots(grid) {
     const slots = [];
+    const gridSize = grid.length; // assume square
 
-    for (let r = 0; r < 9; r++) {
-        for (let c = 0; c < 9; c++) {
+    for (let r = 0; r < gridSize; r++) {
+        for (let c = 0; c < gridSize; c++) {
             if (!grid[r][c]) continue;
 
             // Across
             if (c === 0 || !grid[r][c - 1]) {
                 let cells = [], word = "";
-                for (let x = c; x < 9 && grid[r][x]; x++) {
+                for (let x = c; x < gridSize && grid[r][x]; x++) {
                     cells.push([r, x]);
                     word += grid[r][x];
                 }
@@ -107,7 +207,7 @@ function extractSlots(grid) {
             // Down
             if (r === 0 || !grid[r - 1][c]) {
                 let cells = [], word = "";
-                for (let y = r; y < 9 && grid[y][c]; y++) {
+                for (let y = r; y < gridSize && grid[y][c]; y++) {
                     cells.push([y, c]);
                     word += grid[y][c];
                 }
@@ -123,8 +223,7 @@ function extractSlots(grid) {
 // --------------------------------------------------
 // CHECK GRID
 // --------------------------------------------------
-function checkGrid(entries)
-{   
+function checkGrid(entries) {
     return PLAYER_STATS.correct === entries.length;
 }
 
@@ -137,9 +236,10 @@ const revealedCells = new Set();
 
 function renderGrid(puzzle, target, newCells = []) {
     gridEl.innerHTML = "";
+    const gridSize = puzzle.grid.length; // assume square
 
-    for (let r = 0; r < 9; r++) {
-        for (let c = 0; c < 9; c++) {
+    for (let r = 0; r < gridSize; r++) {
+        for (let c = 0; c < gridSize; c++) {
             const cell = document.createElement("div");
             const letter = puzzle.grid[r][c];
             const key = `${r},${c}`;
@@ -173,8 +273,37 @@ function renderGrid(puzzle, target, newCells = []) {
 // CLUE RENDERING
 // --------------------------------------------------
 
-function checkClue(puzzle, entries, entry, target){
+function endGame(didWin){
+    // End timer
+    isTimerRunning = false;
+    PLAYER_STATS.end_time = didWin?currentTime:Infinity;
+    
+    // Log stats
+    console.log(PLAYER_STATS);
+    
+    // Prep export
+    const share = document.getElementById('share-holder');
+    const stats = document.getElementById('share-stats');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const colors = [];
+
+    // Get colors
+    for (const guess of PLAYER_STATS.guesses){
+        colors.unshift(heatToColor[guess.heatKind]);
+        if (guess.heatKind === 'found') break;
+    }
+    const exportStr = `Guesses: ${colors.length}\nBullseye Time: ${PLAYER_STATS.bullseye_time.toFixed(2)}\nEnd Time: ${PLAYER_STATS.end_time.toFixed(2)}`;
+    stats.textContent = exportStr;
+
+    drawBullseye(ctx, colors);
+    share.classList.add('appear');
+    canvas.addEventListener('click', () => shareResult(colors, exportStr));
+}
+
+function checkClue(puzzle, entries, entry, target) {
     PLAYER_STATS.correct += 1;
+    PLAYER_STATS.guesses.push(entry);
     entry.solved = true;
 
     const fresh = [];
@@ -187,14 +316,21 @@ function checkClue(puzzle, entries, entry, target){
     });
 
     if (entry === target) {
-        PLAYER_STATS.firestarter_time = currentTime;
+        PLAYER_STATS.bullseye_time = currentTime;
         entry.heatKind = "found";
+        const crossHeader = document.getElementById('clue-header');
+        crossHeader.textContent = 'Crossword clues: Click to End Early';
+        crossHeader.addEventListener('click', () => endGame(false));
         return [[], ["FOUND!", "You discovered the hidden word!", "found"]];
     }
 
     const distance = getDistance2(entry, target);
     const heatResult = getHeat(distance);
     entry.heatKind = heatResult[2];
+
+    if (checkGrid(entries)) {
+        endGame(true);
+    }
 
     return [fresh, heatResult];
 }
@@ -206,14 +342,14 @@ function renderClues(puzzle, entries, target) {
     entries.forEach((entry, i) => {
         if (!entry.solved) {
             revealed = true;
-            for(const [r, c] of entry.cells){
+            for (const [r, c] of entry.cells) {
                 const key = `${r},${c}`;
-                if (!revealedCells.has(key)){
+                if (!revealedCells.has(key)) {
                     revealed = false;
                     break;
                 }
             }
-            if (revealed){
+            if (revealed) {
                 checkClue(puzzle, entries, entry, target);
             }
         }
@@ -261,12 +397,6 @@ function renderClues(puzzle, entries, target) {
             }
 
             const [fresh, heatResult] = checkClue(puzzle, entries, entry, target);
-
-            if (checkGrid(entries)){
-                PLAYER_STATS.end_time = currentTime;
-                isTimerRunning
-                console.log(PLAYER_STATS);
-            }
 
             renderGrid(puzzle, target, fresh);
             renderClues(puzzle, entries, target);
@@ -340,7 +470,7 @@ function getHeat(d) {
         return ["HEATING UP", "You're getting closer.", "warm"];
 
     if (d <= 6)
-        return ["ROOM TEMP", "You're in the right neighborhood.", "cool"];
+        return ["ROOM TEMP", "You're in the right neighborhood.", "room"];
 
     if (d <= 8)
         return ["COOL", "There is still some distance.", "cool"];
@@ -368,7 +498,7 @@ async function main() {
     const puzzle = await loadData();
     const slots = extractSlots(puzzle.grid);
     // Match clue answers to their grid locations.
-    const entries = shuffle(puzzle.clues.map(clue => {
+    const orderedEntries = puzzle.clues.map(clue => {
         const answer = clue.answer.toUpperCase();
         const matches = slots.filter(s => s.word === answer);
 
@@ -379,20 +509,25 @@ async function main() {
             );
 
         const containedKeys = matches[0].cells.map(n => `${n[0]},${n[1]}`)
-        
-        return { ...clue, ...matches[0], solved: false, containedKeys: containedKeys};
-    }));
+
+        return { ...clue, ...matches[0], solved: false, containedKeys: containedKeys };
+    })
 
     // Select a random hidden word.
-    const target = entries[
-        Math.floor(Math.random() * entries.length)
+    const target = orderedEntries[
+        4
     ];
+    // const target = entries[
+    //     Math.floor(Math.random() * entries.length)
+    // ];
+
+    const entries = shuffle(orderedEntries);
 
     // Distance Debug
-    // console.log(target['answer']);
-    // for(const e of entries){
-    //     console.log(e['answer'], getDistance2(e, target));
-    // }
+    console.log(target['answer']);
+    for(const e of entries){
+        console.log(e['answer'], getDistance2(e, target));
+    }
 
     renderGrid(puzzle, target);
     renderClues(puzzle, entries, target);
