@@ -263,8 +263,8 @@ function renderClues(puzzle, entries, target) {
             const [fresh, heatResult] = checkClue(puzzle, entries, entry, target);
 
             if (checkGrid(entries)){
-                console.log("OVER");
                 PLAYER_STATS.end_time = currentTime;
+                isTimerRunning
                 console.log(PLAYER_STATS);
             }
 
