@@ -119,6 +119,15 @@ function extractSlots(grid) {
     return slots;
 }
 
+
+// --------------------------------------------------
+// CHECK GRID
+// --------------------------------------------------
+function checkGrid(entries)
+{   
+    return PLAYER_STATS.correct === entries.length;
+}
+
 // --------------------------------------------------
 // GRID RENDERING
 // --------------------------------------------------
@@ -126,7 +135,7 @@ function extractSlots(grid) {
 const gridEl = document.getElementById("grid");
 const revealedCells = new Set();
 
-function renderGrid(puzzle, newCells = []) {
+function renderGrid(puzzle, target, newCells = []) {
     gridEl.innerHTML = "";
 
     for (let r = 0; r < 9; r++) {
@@ -142,7 +151,9 @@ function renderGrid(puzzle, newCells = []) {
             } else if (revealedCells.has(key)) {
                 cell.textContent = letter;
                 cell.classList.add("revealed");
-                if (newCells.includes(key))
+                if (target.solved && target.containedKeys.includes(key))
+                    cell.classList.add("firecell");
+                else if (newCells.includes(key))
                     cell.classList.add("new");
             }
 
@@ -162,11 +173,50 @@ function renderGrid(puzzle, newCells = []) {
 // CLUE RENDERING
 // --------------------------------------------------
 
+function checkClue(puzzle, entries, entry, target){
+    PLAYER_STATS.correct += 1;
+    entry.solved = true;
+
+    const fresh = [];
+    entry.cells.forEach(([r, c]) => {
+        const key = `${r},${c}`;
+        if (!revealedCells.has(key)) {
+            revealedCells.add(key);
+            fresh.push(key);
+        }
+    });
+
+    if (entry === target) {
+        PLAYER_STATS.firestarter_time = currentTime;
+        entry.heatKind = "found";
+        return [[], ["FOUND!", "You discovered the hidden word!", "found"]];
+    }
+
+    const distance = getDistance2(entry, target);
+    const heatResult = getHeat(distance);
+    entry.heatKind = heatResult[2];
+
+    return [fresh, heatResult];
+}
+
 function renderClues(puzzle, entries, target) {
     const container = document.getElementById("clues");
     container.innerHTML = "";
 
     entries.forEach((entry, i) => {
+        if (!entry.solved) {
+            revealed = true;
+            for(const [r, c] of entry.cells){
+                const key = `${r},${c}`;
+                if (!revealedCells.has(key)){
+                    revealed = false;
+                    break;
+                }
+            }
+            if (revealed){
+                checkClue(puzzle, entries, entry, target);
+            }
+        }
         const box = document.createElement("div");
         box.className = "clue" +
             (entry.solved ? ` solved ${entry.heatKind || ""}` : "");
@@ -182,7 +232,7 @@ function renderClues(puzzle, entries, target) {
         input.placeholder = entry.solved ? entry.answer : "Your answer";
         input.autocomplete = "off";
         input.disabled = entry.solved;
-        input.maxLength = entry.word.length;
+        // input.maxLength = entry.word.length;
 
         const button = document.createElement("button");
         button.textContent = entry.solved ? "✓" : "Check";
@@ -196,6 +246,8 @@ function renderClues(puzzle, entries, target) {
 
             const guess = input.value.trim().toUpperCase();
 
+            PLAYER_STATS.attempts += 1;
+
             if (guess !== entry.word) {
                 feedback.textContent = "Not quite. Try again!";
                 feedback.style.color = "#fb7185";
@@ -208,30 +260,15 @@ function renderClues(puzzle, entries, target) {
                 return;
             }
 
-            entry.solved = true;
+            const [fresh, heatResult] = checkClue(puzzle, entries, entry, target);
 
-            const fresh = [];
-            entry.cells.forEach(([r, c]) => {
-                const key = `${r},${c}`;
-                if (!revealedCells.has(key)) {
-                    revealedCells.add(key);
-                    fresh.push(key);
-                }
-            });
-
-            if (entry === target) {
-                entry.heatKind = "found";
-                renderGrid(puzzle, fresh);
-                renderClues(puzzle, entries, target);
-                showHeat("FOUND!", "You discovered the hidden word!", "found");
-                return;
+            if (checkGrid(entries)){
+                console.log("OVER");
+                PLAYER_STATS.end_time = currentTime;
+                console.log(PLAYER_STATS);
             }
 
-            const distance = getDistance2(entry, target);
-            const heatResult = getHeat(distance);
-            entry.heatKind = heatResult[2];
-
-            renderGrid(puzzle, fresh);
+            renderGrid(puzzle, target, fresh);
             renderClues(puzzle, entries, target);
             showHeat(...heatResult);
         }
@@ -335,12 +372,15 @@ async function main() {
         const answer = clue.answer.toUpperCase();
         const matches = slots.filter(s => s.word === answer);
 
+        // TODO change to number based system to allow double same answers
         if (matches.length !== 1)
             throw new Error(
                 `Answer ${answer} must match exactly one grid entry.`
             );
 
-        return { ...clue, ...matches[0], solved: false };
+        const containedKeys = matches[0].cells.map(n => `${n[0]},${n[1]}`)
+        
+        return { ...clue, ...matches[0], solved: false, containedKeys: containedKeys};
     }));
 
     // Select a random hidden word.
@@ -349,12 +389,12 @@ async function main() {
     ];
 
     // Distance Debug
-    console.log(target['answer']);
-    for(const e of entries){
-        console.log(e['answer'], getDistance2(e, target));
-    }
+    // console.log(target['answer']);
+    // for(const e of entries){
+    //     console.log(e['answer'], getDistance2(e, target));
+    // }
 
-    renderGrid(puzzle);
+    renderGrid(puzzle, target);
     renderClues(puzzle, entries, target);
     requestAnimationFrame(timerLoop);
 }
