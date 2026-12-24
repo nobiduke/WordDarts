@@ -9,19 +9,26 @@
 * {
   box-sizing: border-box;
 }
+html {
+  width: 100%;
+  overflow-x: clip;
+}
 
 body {
   margin: 0;
   min-height: 100vh;
+  width: 100%;
   background: radial-gradient(ellipse at top, #293052, var(--bg) 65%);
   color: var(--text);
   font-family: system-ui, sans-serif;
   padding: 32px 16px;
+  overflow-x: clip;
 }
 
 main {
   max-width: 900px;
-  margin: auto;
+  width: 100%;
+  margin: 0 auto;
 }
 
 header {
@@ -88,8 +95,6 @@ h2 {
   overflow: hidden;
   border-radius: 5px;
   background: var(--cell);
-  font-size: clamp(11px, 2.5vw, 22px);
-  font-weight: 800;
   position: relative;
   transition:
     background 0.2s,
@@ -115,6 +120,18 @@ h2 {
 .cell.revealed.firecell {
   background: #53a985;
   color: rgb(32, 24, 24);
+}
+
+.cell-text {
+  font-weight: 800;
+  font-size: clamp(11px, 2.5vw, 22px);
+}
+
+.cell-number {
+  position: absolute;
+  left: 1px;
+  top: 1px;
+  font-size: clamp(7px, 2vw, 15px);
 }
 
 @keyframes pop {
@@ -185,6 +202,7 @@ h2 {
   padding: 12px;
   border-radius: 11px;
   transition: 0.25s;
+  position: relative;
 }
 
 .clue.solved {
@@ -223,8 +241,15 @@ h2 {
 }
 
 .clue-text {
-  font-size: 14px;
+  font-size: 1rem;
   margin-bottom: 9px;
+}
+
+.clue-number {
+  font-size: 12px;
+  position: absolute;
+  top: 4px;
+  right: 10px;
 }
 
 .entry {
@@ -307,17 +332,8 @@ button:disabled {
   color: #86efac;
 }
 
-@media (max-width: 650px) {
-  .layout {
-    grid-template-columns: 1fr;
-  }
-  .clues {
-    max-height: 55vh;
-  }
-}
-
 .share-holder {
-  visibility:hidden;
+  visibility: hidden;
   position: absolute;
   margin-left: auto;
   margin-right: auto;
@@ -325,7 +341,7 @@ button:disabled {
   right: 0;
   top: 0 px;
   max-height: min(70vh, 600px);
-  width: 600px;
+  width: min(600px, calc(90vw - 32px));
   z-index: 10;
   background-color: #0d111b;
   padding: 10px;
@@ -337,8 +353,8 @@ button:disabled {
 }
 
 .share-holder.appear {
-  visibility:visible;
-  animation: drop 1.0s forwards;
+  visibility: visible;
+  animation: drop 1s forwards;
 }
 
 @keyframes drop {
@@ -350,5 +366,18 @@ button:disabled {
   }
   100% {
     transform: translateY(calc(50vh - 50%));
+  }
+}
+
+
+@media (max-width: 650px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+  .clues {
+    max-height: 55vh;
+  }
+  input {
+    font-size: 1 rem;
   }
 }

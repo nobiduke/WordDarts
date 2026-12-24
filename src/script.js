@@ -188,10 +188,13 @@ async function shareResult(colors, extraStr = '') {
 function extractSlots(grid) {
     const slots = [];
     const gridSize = grid.length; // assume square
+    const clueNumbers = Array.from({ length: gridSize }, () => Array(gridSize).fill(""));
+    let clueNumber = 1;
 
     for (let r = 0; r < gridSize; r++) {
         for (let c = 0; c < gridSize; c++) {
             if (!grid[r][c]) continue;
+            let foundAnswer = false;
 
             // Across
             if (c === 0 || !grid[r][c - 1]) {
@@ -200,8 +203,10 @@ function extractSlots(grid) {
                     cells.push([r, x]);
                     word += grid[r][x];
                 }
-                if (word.length > 1)
-                    slots.push({ word, cells, direction: "across" });
+                if (word.length > 1) {
+                    foundAnswer = true;
+                    slots.push({ word, cells, direction: "across", clueNumber });
+                }
             }
 
             // Down
@@ -211,12 +216,18 @@ function extractSlots(grid) {
                     cells.push([y, c]);
                     word += grid[y][c];
                 }
-                if (word.length > 1)
-                    slots.push({ word, cells, direction: "down" });
+                if (word.length > 1) {
+                    foundAnswer = true;
+                    slots.push({ word, cells, direction: "down", clueNumber });
+                }
+            }
+            if (foundAnswer){
+                clueNumbers[r][c] = clueNumber;
+                clueNumber += 1;
             }
         }
     }
-    return slots;
+    return [slots, clueNumbers];
 }
 
 
@@ -234,7 +245,7 @@ function checkGrid(entries) {
 const gridEl = document.getElementById("grid");
 const revealedCells = new Set();
 
-function renderGrid(puzzle, target, newCells = []) {
+function renderGrid(puzzle, target, clueNumbers, newCells = []) {
     gridEl.innerHTML = "";
     const gridSize = puzzle.grid.length; // assume square
 
@@ -243,19 +254,27 @@ function renderGrid(puzzle, target, newCells = []) {
             const cell = document.createElement("div");
             const letter = puzzle.grid[r][c];
             const key = `${r},${c}`;
+            const cellText = document.createElement("span");
+            const cellNumber = document.createElement("span");
 
             cell.className = "cell";
+            cellText.className = "cell-text";
+            cellNumber.className = "cell-number";
 
             if (!letter) {
                 cell.classList.add("black");
             } else if (revealedCells.has(key)) {
-                cell.textContent = letter;
+                cellText.textContent = letter;
                 cell.classList.add("revealed");
                 if (target.solved && target.containedKeys.includes(key))
                     cell.classList.add("firecell");
                 else if (newCells.includes(key))
                     cell.classList.add("new");
             }
+
+            cellNumber.textContent = clueNumbers[r][c];
+            cell.appendChild(cellNumber);
+            cell.appendChild(cellText);
 
             gridEl.appendChild(cell);
         }
@@ -273,14 +292,14 @@ function renderGrid(puzzle, target, newCells = []) {
 // CLUE RENDERING
 // --------------------------------------------------
 
-function endGame(didWin){
+function endGame(didWin) {
     // End timer
     isTimerRunning = false;
-    PLAYER_STATS.end_time = didWin?currentTime:Infinity;
-    
+    PLAYER_STATS.end_time = didWin ? currentTime : Infinity;
+
     // Log stats
     console.log(PLAYER_STATS);
-    
+
     // Prep export
     const share = document.getElementById('share-holder');
     const stats = document.getElementById('share-stats');
@@ -289,7 +308,7 @@ function endGame(didWin){
     const colors = [];
 
     // Get colors
-    for (const guess of PLAYER_STATS.guesses){
+    for (const guess of PLAYER_STATS.guesses) {
         colors.unshift(heatToColor[guess.heatKind]);
         if (guess.heatKind === 'found') break;
     }
@@ -304,6 +323,10 @@ function endGame(didWin){
 function checkClue(puzzle, entries, entry, target) {
     PLAYER_STATS.correct += 1;
     PLAYER_STATS.guesses.push(entry);
+    // Move entry to end of array
+    const index = entries.findIndex(checkEntry => checkEntry == entry);
+    const [item] = entries.splice(index, 1);
+    entries.push(item);
     entry.solved = true;
 
     const fresh = [];
@@ -335,7 +358,7 @@ function checkClue(puzzle, entries, entry, target) {
     return [fresh, heatResult];
 }
 
-function renderClues(puzzle, entries, target) {
+function renderClues(puzzle, entries, target, clueNumbers) {
     const container = document.getElementById("clues");
     container.innerHTML = "";
 
@@ -360,6 +383,10 @@ function renderClues(puzzle, entries, target) {
         const clue = document.createElement("div");
         clue.className = "clue-text";
         clue.textContent = entry.clue;
+
+        const clueNumber = document.createElement("span");
+        clueNumber.className = "clue-number";
+        clueNumber.textContent = entry.clueNumber;
 
         const form = document.createElement("div");
         form.className = "entry";
@@ -398,8 +425,8 @@ function renderClues(puzzle, entries, target) {
 
             const [fresh, heatResult] = checkClue(puzzle, entries, entry, target);
 
-            renderGrid(puzzle, target, fresh);
-            renderClues(puzzle, entries, target);
+            renderGrid(puzzle, target, clueNumbers, fresh);
+            renderClues(puzzle, entries, target, clueNumbers);
             showHeat(...heatResult);
         }
 
@@ -409,7 +436,7 @@ function renderClues(puzzle, entries, target) {
         });
 
         form.append(input, button);
-        box.append(clue, form, feedback);
+        box.append(clueNumber, clue, form, feedback);
         container.appendChild(box);
     });
 }
@@ -496,9 +523,9 @@ function showHeat(label, detail, kind) {
 
 async function main() {
     const puzzle = await loadData();
-    const slots = extractSlots(puzzle.grid);
+    const [slots, clueNumbers] = extractSlots(puzzle.grid);
     // Match clue answers to their grid locations.
-    const orderedEntries = puzzle.clues.map(clue => {
+    const orderedEntries = puzzle.clues.map((clue) => {
         const answer = clue.answer.toUpperCase();
         const matches = slots.filter(s => s.word === answer);
 
@@ -521,16 +548,18 @@ async function main() {
     //     Math.floor(Math.random() * entries.length)
     // ];
 
-    const entries = shuffle(orderedEntries);
+    // const entries = shuffle(orderedEntries);
+    const entries = orderedEntries;
 
     // Distance Debug
-    console.log(target['answer']);
-    for(const e of entries){
-        console.log(e['answer'], getDistance2(e, target));
-    }
+    // console.log(target['answer']);
+    // for (const e of entries) {
+    //     console.log(e);
+    //     console.log(e['answer'], getDistance2(e, target));
+    // }
 
-    renderGrid(puzzle, target);
-    renderClues(puzzle, entries, target);
+    renderGrid(puzzle, target, clueNumbers);
+    renderClues(puzzle, entries, target, clueNumbers);
     requestAnimationFrame(timerLoop);
 }
 
