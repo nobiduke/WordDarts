@@ -226,12 +226,12 @@ h2 {
 }
 
 .clue.solved.room {
-  border-color: #6360fa;
+  border-color: #60a5fa;
   background: #23364f;
 }
 
 .clue.solved.cool {
-  border-color: #60a5fa;
+  border-color: #6360fa;
   background: #23364f;
 }
 
@@ -319,15 +319,26 @@ button:disabled {
   margin-top: 4px;
 }
 
-.hot {
+.burn {
   color: #fb7185;
 }
+
+.hot {
+  color: #ff864f;
+}
+
 .warm {
   color: #fbbf24;
 }
-.cool {
+
+.room {
   color: #60a5fa;
 }
+
+.cool {
+  color: #6360fa;
+}
+
 .found {
   color: #86efac;
 }

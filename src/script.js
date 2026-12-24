@@ -386,7 +386,7 @@ function renderClues(puzzle, entries, target, clueNumbers) {
 
         const clueNumber = document.createElement("span");
         clueNumber.className = "clue-number";
-        clueNumber.textContent = entry.clueNumber;
+        clueNumber.textContent = entry.clueNumber + (entry.direction==="across"?" →":" ↓");
 
         const form = document.createElement("div");
         form.className = "entry";
@@ -494,7 +494,7 @@ function getHeat(d) {
         return ["HOT", "You're extremely close!", "hot"];
 
     if (d <= 4)
-        return ["HEATING UP", "You're getting closer.", "warm"];
+        return ["WARMING UP", "You're getting closer.", "warm"];
 
     if (d <= 6)
         return ["ROOM TEMP", "You're in the right neighborhood.", "room"];
@@ -542,7 +542,7 @@ async function main() {
 
     // Select a random hidden word.
     const target = orderedEntries[
-        4
+        14
     ];
     // const target = entries[
     //     Math.floor(Math.random() * entries.length)
